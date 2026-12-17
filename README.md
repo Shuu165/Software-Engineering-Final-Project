@@ -8,12 +8,6 @@ Open `FairBump.ino` in the Arduino IDE. The folder must be called `FairBump`; al
 - MFRC522 by GithubCommunity, only needed if you set `USE_RFID 1`
 - Servo is built in
 
-## Before uploading: check `config.h`
-- `SERVO_LOWERED_ANGLE` and `SERVO_RAISED_ANGLE` (85): your own angles
-- `SENSOR_DISTANCE_M`: measured centre-to-centre of the two E18 lenses
-- `USE_RFID 0`: the RC522 is damaged, keep it disconnected. Set to 1 only with a working reader
-- Active hours 06:00-12:00 (change `ACTIVE_START_H` / `ACTIVE_END_H` if the demo is later)
-
 ## New in v0.2
 - LCD: "FairBump ready / Limit 30 km/h"; speeders see "SLOW DOWN! / Speed 52 km/h";
   safe cars see "Speed 25 km/h / OK - thank you"; a fault shows "FAULT: bump down"
