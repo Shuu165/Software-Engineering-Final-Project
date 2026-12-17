@@ -1,4 +1,4 @@
-# FairBump firmware v0.2
+# FairBump firmware
 
 Open `FairBump.ino` in the Arduino IDE. The folder must be called `FairBump`; all tabs load together.
 
