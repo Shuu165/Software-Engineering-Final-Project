@@ -8,7 +8,7 @@ Open `FairBump.ino` in the Arduino IDE. The folder must be called `FairBump`; al
 - MFRC522 by GithubCommunity, only needed if you set `USE_RFID 1`
 - Servo is built in
 
-## New in v0.2
+## Descriptions
 - LCD: "FairBump ready / Limit 30 km/h"; speeders see "SLOW DOWN! / Speed 52 km/h";
   safe cars see "Speed 25 km/h / OK - thank you"; a fault shows "FAULT: bump down"
 - Ultrasonic: learns the empty road at start-up (keep the bump area EMPTY while it boots);
@@ -48,3 +48,6 @@ If you see `ULTRASONIC: no baseline`, the bump will never rise (fail-safe). Fix 
 | Real car A then B, fast | `"raised"`, bump lowers soon after the car leaves the bump |
 | Hand on A only | `"invalid_timeout"` after 2 s |
 | B then A | `"invalid_reversed"` |
+
+## 3D Prototype Model
+Interactive model of the cardboard prototype (can change to the In-Real Life concept))
