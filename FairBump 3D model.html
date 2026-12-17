@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FairBump 3D model</title>
+<meta name="claude:search" content="An interactive 3D scale model of a cardboard road prototype with a toy car, two speed beams, a servo-driven speed bump, sensors and an Arduino Uno with every wire drawn. Orbit the model, click parts to see their pins, and run speeding or safe passes to watch the bump rise. Below it are a build-dimension table and a full wiring checklist.">
+<style>
+/* VOICE: workshop bench guide, practical and calm
+   IDEA: a cardboard model on a cutting mat, with a parts tag on each piece
+   PICTURE: the 3D road itself, large, at the top
+   COLOUR and TYPE: kraft brown + cutting-mat green + signal red; Archivo
+   LAYOUT: title, viewer with controls, then dimensions and wiring tables */
+:root{color-scheme:light dark;--bg:light-dark(#f4efe6,#1b1a17);--ink:light-dark(#22201b,#eee8dc);--mute:light-dark(#6b6355,#a89f8e);--kraft:#c79a5b;--mat:#2f5d4a;--red:#d8321f;--card:light-dark(#fffaf1,#262420);--line:light-dark(#ddd2bf,#3a362f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Archivo",system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.08;text-wrap:balance;margin:0 0 .3em}h1{font-size:clamp(30px,4vw,44px)}h2{font-size:26px}
+.band{padding:clamp(20px,3vw,40px) max(4vw,14px)}.wrap{max-width:1240px;margin:0 auto}
+.mute{color:var(--mute);font-size:14px}
+button,select,label.tg{font:inherit;font-size:15px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 12px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between}
+.stage{position:relative;height:min(68vh,640px);min-height:380px;background:var(--mat);border-radius:14px;overflow:hidden;margin-top:14px}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#info{position:absolute;left:12px;top:12px;max-width:min(330px,calc(100% - 24px));background:rgba(20,22,20,.86);color:#f3efe6;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.4;pointer-events:none}
+#info b{display:block;font-size:15px;margin-bottom:2px}
+#log{position:absolute;right:12px;bottom:12px;width:min(430px,calc(100% - 24px));max-height:38%;overflow:auto;background:rgba(10,12,10,.88);color:#9ef0a8;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;border-radius:10px;padding:8px 10px;white-space:pre-wrap}
+#loading{position:absolute;inset:0;display:grid;place-items:center;color:#e9f1ec}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.ctl .grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-right:10px;border-right:1px solid var(--line)}
+.ctl .grp:last-child{border:0}
+button.go{background:var(--red);color:#fff;border-color:var(--red);font-weight:600}
+button.go.safe{background:var(--mat);border-color:var(--mat)}
+button.on{background:var(--ink);color:var(--bg)}
+label.tg{display:inline-flex;gap:6px;align-items:center}
+label.tg input{width:18px;height:18px;accent-color:var(--red)}
+@media(max-width:600px){.stage{height:58vh}#log{max-height:30%;font-size:11.5px}#info{font-size:13px}}
+</style>
+<section class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>FairBump, the finished cardboard road</h1>
+      <div class="mute">Units are real centimetres. Drag to orbit, scroll or pinch to zoom, right-drag to pan. Click any part or wire to see what it is and where it plugs in.</div>
+    </div>
+  </div>
+  <div class="stage">
+    <canvas id="cv"></canvas>
+    <div id="loading">Loading the 3D model…</div>
+    <div id="info"><b>Click a part</b>Every sensor, the Uno and every wire can be clicked.</div>
+    <div id="log"></div>
+  </div>
+  <div class="ctl">
+    <div class="grp">
+      <button id="vProto" class="on">Cardboard prototype</button><button id="vReal">Real street concept</button>
+    </div>
+    <div class="grp">
+      <button class="go" id="bFast">Speeding pass 0.60 m/s</button>
+      <button class="go safe" id="bSlow">Safe pass 0.30 m/s</button>
+      <button class="go safe" id="bAmb">Ambulance 0.60 m/s</button>
+    </div>
+    <div class="grp">
+      <label class="tg"><input type="checkbox" id="tHours" checked>Active hours</label>
+      <label class="tg"><input type="checkbox" id="tBlock">Block on bump</label>
+      <label class="tg"><input type="checkbox" id="tStuck">Servo stuck</label>
+      <label class="tg"><input type="checkbox" id="tSlow">Slow motion</label>
+    </div>
+    <div class="grp">
+      <button id="mLaser" class="on">Laser + LDR beams</button>
+      <button id="mE18">E18-D80NK beams</button>
+    </div>
+    <div class="grp">
+      <label class="tg"><input type="checkbox" id="tXray">See through road</label>
+      <label class="tg"><input type="checkbox" id="tLabels" checked>Labels</label>
+    </div>
+    <div class="grp">
+      <button data-cam="all">Overview</button><button data-cam="beam">Beams</button><button data-cam="bump">Bump</button><button data-cam="under">Under road</button><button data-cam="elec">Uno</button>
+    </div>
+  </div>
+  <p class="mute" id="realNote" hidden><b>Real street concept:</b> an illustration of how the same design could be installed in a school zone, drawn at the same 1:24 scale. Every cardboard part has a weatherproof, real-world equivalent (table below). The hatch rises only about 17 cm here, a realistic hump height. It is a concept, not a tested design.</p>
+  <p class="mute">The black box uses the same JSON line format as <code>logger.ino</code> (lines starting with # are commentary). The 3 s hold and the 0.5 s fault timeout match <code>config.h</code>. Car speeds here are set by the buttons; on the real road they come from the ramp mark you release from.</p>
+</div></section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:28px}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.25)}
+.note{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:14px;font-size:15px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<section class="band"><div class="wrap two">
+  <div>
+    <h2>Build dimensions</h2>
+    <p class="mute">Distances along the road are measured from where the ramp meets the flat road.</p>
+    <table class="stack"><thead><tr><th>Part</th><th>Where</th><th class="n">cm</th></tr></thead><tbody id="dims"></tbody></table>
+    <div class="note"><b>Why the bump is 35 cm after beam B.</b> The bump needs up to about 0.30 s to rise (your 283 ms worst case plus code time). A car at 0.60 m/s covers 18 cm in that time, and a fast 1.0 m/s push covers 30 cm. At 35 cm the bump is fully up before the car reaches it.</div>
+  </div>
+  <div>
+    <h2>Wiring checklist</h2>
+    <p class="mute">The beam rows change with the beam button above. Every red wire goes to the breadboard's + rail (fed from Uno 5V) and every black wire to the − rail (Uno GND).</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Part</th><th>Part pin</th><th>Goes to</th><th>Wire</th></tr></thead><tbody id="wires"></tbody></table></div>
+  </div>
+</div></section>
+
+
+<section class="band"><div class="wrap">
+  <h2>From cardboard to street</h2>
+  <p class="mute">What each prototype part stands for in a real installation, as shown in the real street concept view. Illustrative only: none of the real-world parts were built or tested.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Prototype part</th><th>Real installation</th><th>Why</th></tr></thead><tbody id="mapRows"></tbody></table></div>
+</div></section>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- layout constants (cm) ---------- */
+const ROAD_Y=6, A_X=30, B_X=50, BUMP_X0=85, BUMP_LEN=10, RFID_X=15, SIGN_X=68, STOP_X=135, CAR_L=10;
+const BEAM_Y=ROAD_Y+1.5, BUMP_UP=15*Math.PI/180;
+
+const dims=[
+ ['Ramp top (release marks M1–M3)','15, 30, 45 up the ramp from the bottom','45 long, top 22 high'],
+ ['Road board (on two shoebox-height legs)','flat section','135 × 32, top at 6'],
+ ['Road lane (grey card)','centre of board','14 wide'],
+ ['RFID reader (under the road)','from ramp bottom',RFID_X],
+ ['Beam A','from ramp bottom',A_X],
+ ['Beam B','from ramp bottom',B_X],
+ ['Beam height above road','both beams','1.5'],
+ ['A-frame sign: 16×2 LCD + LED + buzzer','from ramp bottom, just outside the lane',SIGN_X],
+ ['A-frame size / LCD height','each face about 10 wide × 13 long; face leans back 30°, turned 30° toward the car','LCD ≈7 high'],
+ ['Bump flap, hinge edge','from ramp bottom',BUMP_X0],
+ ['Bump flap size / raised angle','hinge upstream, far edge lifts','10 × 12, 15° (≈2.6 high)'],
+ ['Ultrasonic, looking down','in a sleeve in the bridge deck, over the bump','16 above road'],
+ ['Bridge gantry side walls','trapezoid, just outside the lane on both sides','10 wide at foot, 4 at top, ≈17 tall'],
+ ['Servo + limit switch','under the board, at the flap','—'],
+ ['End stop (foam / sponge)','from ramp bottom',STOP_X]
+];
+const mapRows=[
+ ['E18-D80NK beams A and B','Sealed sensor bollards at the curb, 4.8 m apart (or inductive loops in the asphalt)','Protected from rain, dust and knocks; same start/stop timing'],
+ ['HC-SR04 ultrasonic on a gantry','Overhead radar presence detector above the hatch','Works in rain and at night; never raises the hatch under a car or person'],
+ ['Cardboard flap + SG90 servo','Steel hatch on an electric or hydraulic actuator in a drained pit','Carries real vehicles and lies flush with the road when lowered'],
+ ['Limit switch','Position sensors on the actuator','Still confirms the hatch is up within 0.5 s (NFR-02)'],
+ ['RC522 under the road + tag on the car','Pole-mounted RFID reader + windscreen tag on ambulances','Reads at driving speed from several metres'],
+ ['16×2 LCD','Radar speed sign, LED panel about 2.5 m high','Readable from a distance in daylight'],
+ ['Red LED','Amber flashing beacon','Standard school-zone warning light'],
+ ['Active buzzer','Pedestrian warning speaker at the crossing','Drivers would not hear it; pedestrians can'],
+ ['DS3231 RTC','Controller clock synced over the network','Active hours stay correct without manual setting'],
+ ['Arduino Uno + breadboard','Controller in a locked roadside cabinet with battery backup','Weatherproof and protected from tampering'],
+ ['USB cable + laptop dashboard','4G link to a Dishub/school web dashboard','Events reach the authorities without a laptop on site'],
+ ['Jumper wires on the table','Cables in underground conduit','Nothing exposed on the street']];
+$('mapRows').innerHTML=mapRows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+$('dims').innerHTML=dims.map(d=>`<tr><td>${esc(d[0])}</td><td>${esc(d[1])}</td><td class="n">${esc(d[2])}</td></tr>`).join('');
+
+/* ---------- three.js setup ---------- */
+if(!window.THREE){$('loading').textContent='The 3D library could not load. The tables below still work.';}
+else{
+$('loading').remove();
+const cv=$('cv');
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x2f5d4a);
+const camera=new THREE.PerspectiveCamera(40,1,0.5,2000);
+const controls=new THREE.OrbitControls(camera,cv);
+controls.enableDamping=true;controls.maxPolarAngle=Math.PI*0.495;
+scene.add(new THREE.HemisphereLight(0xfff6e8,0x30443a,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.75);sun.position.set(40,140,90);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.05;Object.assign(sun.shadow.camera,{left:-120,right:120,top:120,bottom:-120,near:10,far:400});scene.add(sun);
+
+const pickables=[];
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.85,metalness:0},o));
+function box(w,h,d,c,x,y,z,info,parent=scene){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),typeof c==='number'?M(c):c);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);if(info){m.userData.info=info;pickables.push(m);}return m;}
+function cyl(r,h,c,x,y,z,info,parent=scene,rt){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt??r,r,h,20),typeof c==='number'?M(c):c);m.position.set(x,y,z);m.castShadow=true;parent.add(m);if(info){m.userData.info=info;pickables.push(m);}return m;}
+function tagAll(obj,info){obj.traverse(o=>{if(o.isMesh){o.userData.info=info;pickables.push(o);}});}
+
+/* labels */
+const labels=[];
+function label(text,x,y,z){const c=document.createElement('canvas');const ctx=c.getContext('2d');ctx.font='600 44px Archivo, sans-serif';const w=ctx.measureText(text).width+36;c.width=w;c.height=70;
+ ctx.font='600 44px Archivo, sans-serif';ctx.fillStyle='rgba(255,250,240,.93)';ctx.beginPath();ctx.roundRect?ctx.roundRect(0,0,w,70,14):ctx.rect(0,0,w,70);ctx.fill();ctx.fillStyle='#22201b';ctx.fillText(text,18,49);
+ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,sizeAttenuation:false}));s.scale.set(w/70*0.032,0.032,1);s.position.set(x,y,z);s.renderOrder=10;scene.add(s);labels.push(s);return s;}
+
+/* table + road */
+const table=box(300,1,170,0x8a6a45,55,-0.5,20);table.castShadow=false;
+const kraft=0xc79a5b, kraftD=0xa77b42;
+const boardMat=M(kraft,{transparent:true});
+const board=box(STOP_X+3,0.5,32,boardMat,(STOP_X+3)/2,ROAD_Y-0.25,0,{t:'Road board',d:'Stiff cardboard, about 135 × 32 cm, raised 6 cm on legs so the servo, limit switch and RFID reader fit underneath.'});
+const laneMat=M(0x5d5d5a,{transparent:true});
+const lane=box(STOP_X+3,0.06,14,laneMat,(STOP_X+3)/2,ROAD_Y+0.03,0,{t:'Road lane',d:'Grey card, 14 cm wide. Leave a 10 × 12 cm cut-out for the bump flap.'});
+for(let x=4;x<STOP_X;x+=10)if(x<BUMP_X0-2||x>BUMP_X0+BUMP_LEN+1)box(5,0.07,0.5,0xf1efe6,x,ROAD_Y+0.07,0);
+[[3,-13],[3,13],[STOP_X,-13],[STOP_X,13],[68,-13],[68,13]].forEach(p=>box(4,ROAD_Y-0.5,4,kraftD,p[0],(ROAD_Y-0.5)/2,p[1],{t:'Board leg',d:'Folded cardboard or a stack of boxes, 5.5 cm tall.'}));
+/* zebra crossing after the bump */
+for(let z=-6;z<=6;z+=2.4)box(5,0.07,1.3,0xf6f4ee,108,ROAD_Y+0.07,z);
+/* ramp */
+const rampLen=Math.hypot(45,16), rampAng=Math.atan2(16,45);
+const ramp=new THREE.Group();ramp.position.set(0,ROAD_Y,0);ramp.rotation.z=-rampAng;scene.add(ramp);
+box(rampLen,0.5,14,kraft,-rampLen/2,-0.25,0,{t:'Launch ramp',d:'45 cm long, 16 cm rise. Release the car from marks M1–M3 (15, 30, 45 cm up the slope) to get repeatable speeds; measure 5 runs from each mark.'},ramp);
+[-7.3,7.3].forEach(z=>box(rampLen,1.5,0.4,kraftD,-rampLen/2,0.5,z,null,ramp));
+[15,30,45].forEach((d,i)=>{box(0.6,0.08,14,0xffffff,-d,0.05,0,null,ramp);});
+box(4,ROAD_Y+16,16,kraftD,-44,(ROAD_Y+16)/2,0,{t:'Ramp support',d:'Box or book stack, 22 cm tall.'});
+label('Ramp marks M1–M3',-26,ROAD_Y+16,-12);
+/* end stop */
+box(3,4,14,0xe9d24a,STOP_X-1.5,ROAD_Y+2,0,{t:'End stop',d:'Sponge or foam block so the car stops without bouncing back through the sensors.'});
+
+/* ---------- electronics area ---------- */
+const UNO={x:62,z:40,y:1.6};
+const uno=new THREE.Group();scene.add(uno);
+box(6.9,0.16,5.3,0x1a6aa8,UNO.x,UNO.y,UNO.z,null,uno);
+[[-3,-2.2],[3,-2.2],[-3,2.2],[3,2.2]].forEach(p=>cyl(0.15,UNO.y,0xdddddd,UNO.x+p[0],UNO.y/2,UNO.z+p[1],null,uno));
+box(1.6,1.1,1.2,0xc8c8c8,UNO.x-3.2,UNO.y+0.6,UNO.z+0.9,null,uno); // usb
+box(1.3,1.1,0.9,0x222222,UNO.x-3.1,UNO.y+0.6,UNO.z-1.6,null,uno); // barrel jack
+box(3.6,0.3,1,0x222222,UNO.x+0.6,UNO.y+0.24,UNO.z+0.3,null,uno); // chip
+box(3.6,0.85,0.25,0x111111,UNO.x+0.6,UNO.y+0.5,UNO.z-2.45,null,uno); // digital header
+box(1.6,0.85,0.25,0x111111,UNO.x-1.95,UNO.y+0.5,UNO.z-2.45,null,uno);
+box(2.0,0.85,0.25,0x111111,UNO.x-0.6,UNO.y+0.5,UNO.z+2.45,null,uno); // power header
+box(1.6,0.85,0.25,0x111111,UNO.x+1.9,UNO.y+0.5,UNO.z+2.45,null,uno); // analog header
+tagAll(uno,{t:'Arduino Uno',d:'Runs FairBump firmware. Digital header faces the road (D2–D13 along the near edge). 3.3V/5V/GND and A0–A5 along the far edge. USB goes to the laptop: power + JSON serial log.'});
+label('Arduino Uno',UNO.x,UNO.y+4,UNO.z);
+const HY=UNO.y+0.95;
+const pin=n=>{ // returns [x,y,z]
+ if(n[0]==='D'){const i=+n.slice(1);return[UNO.x+2.25-i*0.254,HY,UNO.z-2.45];}
+ if(n[0]==='A'){const i=+n.slice(1);return[UNO.x+1.27+i*0.254,HY,UNO.z+2.45];}
+ return{'SDA':[UNO.x+2.25-16*0.254,HY,UNO.z-2.45],'SCL':[UNO.x+2.25-17*0.254,HY,UNO.z-2.45],'3V3':[UNO.x-1.35,HY,UNO.z+2.45],'5V':[UNO.x-1.1,HY,UNO.z+2.45],'GND':[UNO.x-0.85,HY,UNO.z+2.45]}[n];};
+/* breadboard */
+const BB={x0:34,x1:52,z:38};
+box(BB.x1-BB.x0,0.9,5.6,0xf1eee6,(BB.x0+BB.x1)/2,0.45,BB.z,{t:'Breadboard',d:'Near edge has the + rail (red line, fed from Uno 5V) and − rail (blue line, Uno GND). The RTC module and the LED resistor sit here. The I2C wires go straight into the Uno, not through shared rows.'});
+box(BB.x1-BB.x0-0.6,0.02,0.08,0xd8321f,(BB.x0+BB.x1)/2,0.91,BB.z-2.55);
+box(BB.x1-BB.x0-0.6,0.02,0.08,0x2457c9,(BB.x0+BB.x1)/2,0.91,BB.z-2.05);
+let railK=0;const rail=(kind)=>{const x=BB.x0+1+((railK++)*0.62)%(BB.x1-BB.x0-2);return[x,0.95,kind==='+'?BB.z-2.55:BB.z-2.05];};
+const rtc=box(3.8,0.15,2.2,0x1f6b3a,44.5,1.35,BB.z+0.6,{t:'RTC module (DS3231)',d:'Sits on the breadboard. VCC→+ rail, GND→− rail, SDA → the Uno SDA socket and SCL → the Uno SCL socket (top row, next to AREF), the same bus as the LCD on A4/A5. Gives FairBump its active hours.'});
+cyl(1,0.35,0x999999,45.2,1.6,BB.z+0.6,null);label('RTC',44.5,3.6,BB.z+0.6);
+box(1.2,0.25,0.25,0xd9b98a,50,1.0,BB.z+0.8,{t:'220 Ω resistor',d:'In series with the warning LED, between the LED wire and the jumper to A0.'});
+label('Breadboard',BB.x0+3,2.6,BB.z+2.2);
+/* laptop */
+const lap=new THREE.Group();scene.add(lap);
+box(22,1,15,0x3a3d42,92,0.5,56,null,lap);
+const scr=box(22,14,0.6,0x2b2e33,92,8,63.2,null,lap);scr.rotation.x=-0.18;
+const sc=document.createElement('canvas');sc.width=440;sc.height=260;const sx=sc.getContext('2d');
+sx.fillStyle='#f6f3ec';sx.fillRect(0,0,440,260);sx.fillStyle='#22201b';sx.font='bold 26px sans-serif';sx.fillText('FairBump dashboard',18,40);
+sx.font='18px sans-serif';sx.fillText('localhost · Python + SQLite',18,68);
+[60,120,90,150,40,110].forEach((h,i)=>{sx.fillStyle=i%2?'#2f5d4a':'#d8321f';sx.fillRect(30+i*62,235-h,40,h);});
+const scrFace=new THREE.Mesh(new THREE.PlaneGeometry(20,12),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc)}));
+scrFace.position.set(0,0,-0.32);scrFace.rotation.y=Math.PI;scr.add(scrFace);
+tagAll(lap,{t:'Laptop',d:'Python script reads one JSON line per event from USB serial, saves to SQLite and serves the local dashboard.'});
+label('Laptop: logger + dashboard',92,18,60);
+
+/* ---------- wires ---------- */
+const wireDefs=[];let wIdx=0;
+const wireGroup=new THREE.Group();scene.add(wireGroup);
+function wire(part,partPin,to,color,exits,dest,note,direct){
+ const k=wIdx++,off=(k%14)*0.45;
+ const pts=exits.map(p=>new THREE.Vector3(...p));
+ const last=pts[pts.length-1];
+ if(direct){const d=new THREE.Vector3(...dest),h=Math.max(last.y,d.y)+1.2+(k%4)*0.3;pts.push(new THREE.Vector3(last.x,h,last.z),new THREE.Vector3(d.x,h,d.z),d);}
+ else{
+ const laneZ=24+off;
+ pts.push(new THREE.Vector3(last.x,0.35,last.z));
+ pts.push(new THREE.Vector3(last.x,0.35,laneZ));
+ const d=new THREE.Vector3(...dest);
+ pts.push(new THREE.Vector3(d.x,0.35,laneZ));
+ const hy=d.y+1.6+(k%5)*0.25;
+ pts.push(new THREE.Vector3(d.x,hy,laneZ+3));
+ pts.push(new THREE.Vector3(d.x,hy,d.z));
+ pts.push(d.clone());}
+ const path=new THREE.CurvePath();
+ for(let i=0;i<pts.length-1;i++)if(pts[i].distanceTo(pts[i+1])>0.01)path.add(new THREE.LineCurve3(pts[i],pts[i+1]));
+ const m=new THREE.Mesh(new THREE.TubeGeometry(path,Math.max(40,pts.length*24),0.13,6,false),M(color,{roughness:.5}));
+ m.castShadow=true;m.userData.info={t:`${part}: ${partPin}`,d:`→ ${to}${note?'. '+note:''}`};
+ wireGroup.add(m);pickables.push(m);wireDefs.push({part,partPin,to,color,mesh:m});return m;}
+const C={red:0xd8321f,blk:0x1c1c1c,yel:0xf2c318,grn:0x2fa84f,org:0xf07c1b,wht:0xf2f2f2,pur:0x8a4fd1,pnk:0xf26aa8,cyn:0x27c3d6,blu:0x2f5fe0,brn:0x7a4a22,teal:0x168f88,gry:0x9a9a9a};
+
+/* power feed */
+wire('Uno','5V','breadboard + rail',C.red,[pin('5V')],rail('+'),'',true);
+wire('Uno','GND','breadboard − rail',C.blk,[pin('GND')],rail('-'),'',true);
+
+/* ---------- sensors & actuators ---------- */
+/* RFID under road */
+const rf=box(6,0.15,4,0x1f4fa8,RFID_X,ROAD_Y-0.9,0,{t:'RFID reader RC522 (under the road)',d:'3.3 V ONLY. Reads the ambulance tag stuck under the toy car before beam A. RST→D9, SDA/SS→D10, MOSI→D11, MISO→D12, SCK→D13, 3.3V→Uno 3.3V, GND→− rail.'});
+label('RFID (under road)',RFID_X,ROAD_Y+4,-11);
+const rfx=RFID_X+2.5;
+[['3.3V','Uno 3.3V',C.org,pin('3V3'),'Never 5 V'],['GND','− rail',C.blk,rail('-')],['RST','D9',C.teal,pin('D9')],['SDA (SS)','D10',C.teal,pin('D10')],['MOSI','D11',C.teal,pin('D11')],['MISO','D12',C.teal,pin('D12')],['SCK','D13',C.teal,pin('D13')]]
+ .forEach((w,i)=>wire('RFID RC522',w[0],w[1],w[2],[[rfx,ROAD_Y-1,-1.5+i*0.5],[rfx,ROAD_Y-1.6,-1.5+i*0.5]],w[3],w[4]));
+
+/* beams: two modes */
+const beamSets={laser:new THREE.Group(),e18:new THREE.Group()};scene.add(beamSets.laser,beamSets.e18);
+const beamWires={laser:[],e18:[]};
+const beams=[];
+function post(x,z,h,g){box(1.2,h,1.2,kraftD,x,ROAD_Y+h/2,z,{t:'Cardboard post',d:'Holds a sensor at beam height. Hot-glue it once aligned.'},g);}
+[['A',A_X,'D2',C.yel],['B',B_X,'D3',C.grn]].forEach(([n,x,p,col])=>{
+ /* laser */
+ const g=beamSets.laser;
+ post(x,10.5,2.2,g);
+ const las=cyl(0.35,1.8,0xb8b8b8,x,BEAM_Y,9.3,{t:`Laser ${n} (KY-008)`,d:'S → + rail (its S pin needs +, as you found), − → − rail. Always on. Aim the dot at the LDR across the road.'},g);las.rotation.x=Math.PI/2;
+ box(1.5,1.9,0.15,0x222222,x,BEAM_Y,10.3,{t:`Laser ${n} board`,d:'Laser module board'},g);
+ post(x,-10.5,2.2,g);
+ box(1.4,2.6,0.15,0x1f4fa8,x,BEAM_Y+0.3,-10.3,{t:`LDR module ${n} (photoresistor, 4 pins)`,d:`VCC → + rail, GND → − rail, DO → ${p}. Turn the blue screw until the DO-LED flips when you block the beam. Hide the LDR in a 2 cm straw so room light cannot reach it.`},g);
+ const straw=cyl(0.35,2,0xf4f4f4,x,BEAM_Y,-9.2,{t:`Straw shade ${n}`,d:'Black or white drinking-straw piece over the LDR. Big help against room light.'},g);straw.rotation.x=Math.PI/2;
+ const bm=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,17.8,8),new THREE.MeshBasicMaterial({color:0xff2a1a,transparent:true,opacity:.95}));
+ bm.rotation.x=Math.PI/2;bm.position.set(x,BEAM_Y,0);g.add(bm);
+ beamWires.laser.push(
+  wire(`Laser ${n}`,'S',`+ rail`,C.red,[[x,BEAM_Y,10.4],[x,BEAM_Y,17.5]],rail('+')),
+  wire(`Laser ${n}`,'−',`− rail`,C.blk,[[x+0.4,BEAM_Y,10.4],[x+0.4,BEAM_Y,17.5]],rail('-')),
+  wire(`LDR module ${n}`,'VCC','+ rail',C.red,[[x-0.4,BEAM_Y,-10.4],[x-0.4,BEAM_Y,-17.5]],rail('+')),
+  wire(`LDR module ${n}`,'GND','− rail',C.blk,[[x,BEAM_Y,-10.4],[x,BEAM_Y,-17.8]],rail('-')),
+  wire(`LDR module ${n}`,'DO',p,col,[[x+0.4,BEAM_Y,-10.4],[x+0.4,BEAM_Y,-18.1]],pin(p),'Beam blocked → DO changes level'));
+ /* E18 */
+ const e=beamSets.e18;
+ post(x,12.5,2.2,e);
+ const s=cyl(0.9,4.5,0x777777,x,BEAM_Y,11,{t:`E18-D80NK ${n}`,d:`Reflective sensor: it sees the CAR, not a reflector. Brown → + rail, blue → − rail, black → ${p} (goes LOW when it sees something). Turn the range screw on the back down until it triggers on the car but not the black card on the far side. Your sensors are labelled 5 VDC, so they run straight from the Uno 5 V rail.`},e);s.rotation.x=Math.PI/2;
+ const cone=new THREE.Mesh(new THREE.ConeGeometry(1.6,14,20,1,true),new THREE.MeshBasicMaterial({color:0xff6a3d,transparent:true,opacity:.16,side:THREE.DoubleSide,depthWrite:false}));
+ cone.rotation.x=Math.PI/2;cone.position.set(x,BEAM_Y,2);e.add(cone);
+ box(6,4,0.3,0x161616,x,ROAD_Y+2,-14.5,{t:'Matte black card',d:'Backstop beyond the sensor range, so the E18 never sees the far side.'},e);
+ beamWires.e18.push(
+  wire(`E18 ${n}`,'brown (+)','+ rail (5 V)',C.red,[[x,BEAM_Y,13.3],[x,BEAM_Y,17.5]],rail('+')),
+  wire(`E18 ${n}`,'blue (GND)','− rail',C.blk,[[x+0.4,BEAM_Y,13.3],[x+0.4,BEAM_Y,17.8]],rail('-')),
+  wire(`E18 ${n}`,'black (out)',p,col,[[x-0.4,BEAM_Y,13.3],[x-0.4,BEAM_Y,18.1]],pin(p),'LOW when the car is seen'));
+ beams.push({n,x,laser:bm,cone});
+ label(`Beam ${n}`,x,ROAD_Y+6.5,0);
+});
+
+/* A-frame sign: 16x2 LCD + LED + buzzer. Tent stand, face leans back 30°, turned 30° toward the oncoming car */
+const sign=new THREE.Group();sign.position.set(SIGN_X,ROAD_Y,12.2);sign.rotation.y=-Math.PI/6;scene.add(sign);
+const FL=13,FA=Math.PI/6,FX0=-3.2,TX=FX0+FL*Math.sin(FA),TY=FL*Math.cos(FA),BX0=6.5;
+const tentInfo={t:'A-frame sign stand',d:'Cardboard tent about 10 × 13 cm per side, feet hot-glued to the road board. Front face leans back 30°; the LCD sits behind a screen-sized window, so the backpack and wires stay inside. Wires leave through a hole at the back, near the bottom, and are taped to the board 3 cm further on. Stands for a roadside radar speed sign.'};
+box(0.3,FL,9,kraft,FX0+FL/2*Math.sin(FA),FL/2*Math.cos(FA),0,tentInfo,sign).rotation.z=-FA;
+const BL=Math.hypot(BX0-TX,TY);box(0.3,BL,9,kraftD,(BX0+TX)/2,TY/2,0,tentInfo,sign).rotation.z=Math.atan2(BX0-TX,TY);
+const lc=document.createElement('canvas');lc.width=512;lc.height=128;const lx=lc.getContext('2d');const lTex=new THREE.CanvasTexture(lc);
+function lcd(l1,l2){if(window.__realDraw)window.__realDraw(l1,l2);lx.fillStyle='#b9d63c';lx.fillRect(0,0,512,128);lx.fillStyle='#1d2a0c';lx.font='bold 44px monospace';lx.fillText(l1,14,52);lx.fillText(l2,14,110);lTex.needsUpdate=true;}
+lcd('FairBump  ready','Limit 30 km/h');
+const on=(sAlong,out)=>[FX0+sAlong*Math.sin(FA)-out*Math.cos(FA),sAlong*Math.cos(FA)+out*Math.sin(FA)];
+const lcdG=new THREE.Group();{const [x,y]=on(8.4,0);lcdG.position.set(x,y,0);}lcdG.rotation.z=-FA;sign.add(lcdG);
+box(0.3,2.4,7.2,0x111111,-0.2,0,0,{t:'16×2 LCD with I2C backpack (address 0x27)',d:'Mounted behind a window in the front face. GND → − rail, VCC → + rail, SDA → A4 and SCL → A5 straight into the Uno. Shows the speed in scale km/h and SLOW DOWN. Keep the blue contrast screw reachable from the open back.'},lcdG);
+const lf=new THREE.Mesh(new THREE.PlaneGeometry(6.6,1.6),new THREE.MeshBasicMaterial({map:lTex}));lf.position.set(-0.36,0,0);lf.rotation.y=-Math.PI/2;lcdG.add(lf);
+box(0.25,3.6,8,0x1f8a3a,0.3,0,0,null,lcdG);
+box(0.6,1.9,4.2,0x111111,0.75,0,-1,{t:'I2C backpack (inside the tent)',d:'PCF8574 board soldered to the back of the LCD. Blue screw = contrast.'},lcdG);
+const lbG=new THREE.Group();{const [x,y]=on(3.2,0);lbG.position.set(x,y,0);}lbG.rotation.z=-FA;sign.add(lbG);
+const ledMat=M(0x5a0e08,{emissive:0x000000});
+const led=cyl(0.3,0.6,ledMat,-0.35,0,-2.2,{t:'Warning LED (red, 5 mm)',d:'Pushed through a small hole in the front face. Long leg → 220 Ω → A0. Short leg → − rail. On for 2 s for a speeder; flashes on a fault, like real school-zone beacons.'},lbG);led.rotation.z=Math.PI/2;
+const bz=cyl(0.6,0.9,0x161616,-0.45,0,2.2,{t:'Active buzzer module (3 pins)',d:'Glued behind a hole in the front face. VCC → + rail, GND → − rail, I/O → D5. One short beep per speeder: in real life this warns pedestrians at the crossing.'},lbG);bz.rotation.z=Math.PI/2;
+label('A-frame sign: LCD + LED + buzzer',SIGN_X,ROAD_Y+15,12.2);
+sign.updateMatrixWorld(true);
+const W=(x,y,z)=>sign.localToWorld(new THREE.Vector3(x,y,z)).toArray();
+const out=(pt,k)=>[pt[0],pt[1],17.5+k*0.3];
+const sw=(name,pinName,to,col,lp,k,dest,note,direct)=>{const a=W(...lp);return wire(name,pinName,to,col,[a,out(a,k)],dest,note,direct);};
+sw('LCD backpack','GND','− rail',C.blk,[5.6,0.9,-1.6],0,rail('-'));
+sw('LCD backpack','VCC','+ rail',C.red,[5.6,0.9,-1.2],1,rail('+'));
+sw('LCD backpack','SDA','A4 (straight into the Uno)',C.blu,[5.6,0.9,-0.8],2,pin('A4'));
+sw('LCD backpack','SCL','A5 (straight into the Uno)',C.cyn,[5.6,0.9,-0.4],3,pin('A5'));
+wire('RTC','SDA','Uno SDA socket (top row, next to AREF)',C.blu,[[44,1.4,BB.z+0.6]],pin('SDA'),'Same signal as A4',true);
+wire('RTC','SCL','Uno SCL socket (top row, next to AREF)',C.cyn,[[44.4,1.4,BB.z+0.6]],pin('SCL'),'Same signal as A5',true);
+wire('RTC','VCC','+ rail',C.red,[[46,1.0,BB.z-0.4]],rail('+'),'',true);
+wire('RTC','GND','− rail',C.blk,[[46.5,1.0,BB.z-0.4]],rail('-'),'',true);
+sw('Warning LED','long leg (+)','breadboard → 220 Ω',C.pnk,[5.6,0.9,0],4,[49.4,0.95,BB.z+0.8]);
+sw('Warning LED','short leg (−)','− rail',C.blk,[5.6,0.9,0.4],5,rail('-'));
+sw('Buzzer module','I/O','D5',C.pur,[5.6,0.9,0.8],6,pin('D5'));
+sw('Buzzer module','VCC','+ rail',C.red,[5.6,0.9,1.2],7,rail('+'));
+sw('Buzzer module','GND','− rail',C.blk,[5.6,0.9,1.6],8,rail('-'));
+
+/* bump flap + servo + limit switch */
+const flapPivot=new THREE.Group();flapPivot.position.set(BUMP_X0,ROAD_Y+0.1,0);scene.add(flapPivot);
+box(BUMP_LEN,0.4,12,0xe0b25c,BUMP_LEN/2,0.2,0,{t:'Bump flap',d:'10 × 12 cm stiff card, hinged with tape on its upstream edge. The far edge lifts to about 15° (≈2.6 cm). The car drives up it like a ramp, never into a wall.'},flapPivot);
+for(let i=0;i<4;i++)box(1.4,0.05,12,0x1c1c1c,1.5+i*2.4,0.43,0,null,flapPivot);
+const servo=new THREE.Group();scene.add(servo);
+box(2.3,1.2,2.2,0x2a5bd7,BUMP_X0+BUMP_LEN+2,ROAD_Y-1.4,3,null,servo);
+const horn=new THREE.Group();horn.position.set(BUMP_X0+BUMP_LEN+1,ROAD_Y-0.8,3);scene.add(horn);
+box(4,0.25,0.6,0xffffff,-2,0,0,null,horn);
+tagAll(servo,{t:'Servo SG90 (under the board)',d:'Brown → − rail, red → + rail, orange → D6. Its horn pushes the flap up through the slot. Ten-cycle bench test: worst 283 ms.'});
+tagAll(horn,{t:'Servo horn + cardboard tab',d:'Lifts the flap; the tab presses the limit switch when fully raised.'});
+const ls=box(1.3,0.6,0.7,0x222222,BUMP_X0+BUMP_LEN-3.5,ROAD_Y-0.95,4.8,{t:'Limit switch',d:'COM → D4, NO → − rail. INPUT_PULLUP, so pressed = LOW = bump confirmed RAISED.'});
+const lever=box(1.4,0.08,0.4,0xc8c8c8,BUMP_X0+BUMP_LEN-3.5,ROAD_Y-0.55,4.8);
+label('Servo + limit switch (under)',BUMP_X0+BUMP_LEN+2,ROAD_Y-3.2,12);
+const svx=BUMP_X0+BUMP_LEN+3;
+wire('Servo','brown','− rail',C.brn,[[svx,ROAD_Y-1.4,3.6],[svx,ROAD_Y-1.4,17]],rail('-'));
+wire('Servo','red','+ rail',C.red,[[svx,ROAD_Y-1.6,3.9],[svx,ROAD_Y-1.6,17.3]],rail('+'),'From Uno 5V for now; a separate 5 V supply is safer later');
+wire('Servo','orange (signal)','D6',C.org,[[svx,ROAD_Y-1.8,4.2],[svx,ROAD_Y-1.8,17.6]],pin('D6'));
+wire('Limit switch','COM','D4',C.wht,[[BUMP_X0+6,ROAD_Y-1,5.2],[BUMP_X0+6,ROAD_Y-1,17.9]],pin('D4'));
+wire('Limit switch','NO','− rail',C.blk,[[BUMP_X0+7,ROAD_Y-1,5.2],[BUMP_X0+7,ROAD_Y-1,18.2]],rail('-'));
+
+/* ultrasonic gantry */
+const UX=BUMP_X0+5,UY=ROAD_Y+16;
+const bridgeInfo={t:'Bridge gantry',d:'Two trapezoid side walls (10 cm wide at the foot, 4 cm at the top, about 17 cm tall) standing just outside the lane, joined by a 6 cm wide deck across the road. Feet hot-glued to the board, deck glued to both walls. Wide feet stop it tipping; the ultrasonic sits in a sleeve cut into the deck with its eyes poking down.'};
+{const H=UY-ROAD_Y+0.6,sh=new THREE.Shape();sh.moveTo(-5,0);sh.lineTo(5,0);sh.lineTo(2,H);sh.lineTo(-2,H);sh.closePath();
+ [-12,12].forEach(z=>{const g=new THREE.ExtrudeGeometry(sh,{depth:0.5,bevelEnabled:false});const m=new THREE.Mesh(g,M(kraftD));m.position.set(UX,ROAD_Y,z-0.25);m.castShadow=m.receiveShadow=true;m.userData.info=bridgeInfo;pickables.push(m);scene.add(m);
+  box(11,0.3,3.2,kraft,UX,ROAD_Y+0.15,z,bridgeInfo);});}
+box(6,0.4,24.5,kraft,UX,UY-0.35,0,bridgeInfo);
+const us=new THREE.Group();scene.add(us);
+box(4.5,0.15,2,0x1f4fa8,UX,UY,0,null,us);
+[-1.3,1.3].forEach(dx=>cyl(0.8,1.2,0xcfcfcf,UX+dx,UY-0.7,0,null,us));
+tagAll(us,{t:'Ultrasonic HC-SR04, looking down',d:'VCC → + rail, GND → − rail, TRIG → D7, ECHO → D8. Reads ~16 cm to the empty road; a much shorter reading means something is on the bump.'});
+const usCone=new THREE.Mesh(new THREE.ConeGeometry(4.5,UY-ROAD_Y-1,24,1,true),new THREE.MeshBasicMaterial({color:0x9ef0ff,transparent:true,opacity:.1,side:THREE.DoubleSide,depthWrite:false}));
+usCone.position.set(UX,(UY+ROAD_Y)/2-0.5,0);scene.add(usCone);
+label('Ultrasonic on bridge gantry',UX,UY+3.5,0);
+[['VCC','+ rail',C.red,rail('+')],['GND','− rail',C.blk,rail('-')],['TRIG','D7',C.cyn,pin('D7')],['ECHO','D8',C.blu,pin('D8')]]
+ .forEach((w,i)=>wire('Ultrasonic HC-SR04',w[0],w[1],w[2],[[UX-0.6+i*0.4,UY+0.2,0.9],[UX-0.6+i*0.4,UY+0.6,12],[UX-0.6+i*0.4,UY+0.6,17+i*0.3]],w[3]));
+label('Bump',BUMP_X0+5,ROAD_Y+6,-9);
+
+/* USB */
+(()=>{const p=new THREE.CurvePath();const a=[[UNO.x-4,UNO.y+0.6,UNO.z+0.9],[UNO.x-7,0.4,UNO.z+0.9],[UNO.x-7,0.4,52],[85,0.4,52],[85,1,55]].map(v=>new THREE.Vector3(...v));
+ for(let i=0;i<a.length-1;i++)p.add(new THREE.LineCurve3(a[i],a[i+1]));
+ const m=new THREE.Mesh(new THREE.TubeGeometry(p,120,0.3,8),M(0x555555));m.userData.info={t:'USB cable',d:'Uno ↔ laptop. Powers the Uno and carries the JSON log lines (115200 baud).'};pickables.push(m);scene.add(m);})();
+
+/* block on bump (toggle) */
+const block=box(4,3,4,0x6e8fd6,BUMP_X0+5,ROAD_Y+1.9,0,{t:'Test block',d:'Stands in for a stopped car or a person on the bump (TC-04b).'});block.visible=false;
+
+/* ---------- car ---------- */
+const car=new THREE.Group();scene.add(car);
+const carBody=box(CAR_L,2.2,5,0xd8321f,0,1.6,0,null,car);
+const carTop=box(5,1.5,4.4,0xd8321f,-0.6,3.4,0,null,car);
+box(4.6,1.1,4.5,M(0x9fd3ff,{roughness:.2}),-0.6,3.45,0,null,car);
+const stripe=box(CAR_L+0.05,0.5,5.05,0xffffff,0,2.0,0,null,car);stripe.visible=false;
+[[3,2.6],[-3,2.6],[3,-2.6],[-3,-2.6]].forEach(p=>{const w=cyl(1,0.8,0x111111,p[0],1,p[1],null,car);w.rotation.x=Math.PI/2;});
+tagAll(car,{t:'Toy car',d:'Its body must block the beams at 1.5 cm height. Aim beams below the windows. The ambulance carries an RFID tag stuck underneath.'});
+
+/* ---------- real street concept (same coordinates: 1 model cm = 24 cm real) ---------- */
+let realMode=false;
+const protoObjs=scene.children.filter(o=>!o.isLight&&!o.isSprite&&o!==car&&o!==flapPivot);
+labels.forEach(l=>l.userData.real=false);
+const real=new THREE.Group();real.visible=false;scene.add(real);
+const realLabels=[];
+function rlabel(t,x,y,z){const s=label(t,x,y,z);s.userData.real=true;s.visible=false;realLabels.push(s);return s;}
+function rbox(w,h,d,c,x,y,z,info,parent=real){return box(w,h,d,c,x,y,z,info,parent);}
+function texPlane(w,h,draw,cw=512,ch=256){const c=document.createElement('canvas');c.width=cw;c.height=ch;draw(c.getContext('2d'),cw,ch);
+ return new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(c),roughness:.9}));}
+/* ground, road, sidewalks */
+const gnd=rbox(320,6,180,0x7fa65a,55,3,15);gnd.receiveShadow=true;
+rbox(320,0.05,28,0x3b3d40,55,6.02,-7,{t:'Two-lane street',d:'Each lane 14 cm in the model = about 3.4 m real. Cars in this lane travel left to right, towards the school crossing.'});
+for(let x=-90;x<205;x+=12)rbox(6,0.06,0.4,0xf2f2ee,x,6.06,-7);
+rbox(320,0.06,0.35,0xf2f2ee,55,6.06,6.6);rbox(320,0.06,0.35,0xf2f2ee,55,6.06,-20.6);
+const zoss=rbox(125,0.055,27.6,0xa8322a,57.5,6.045,-7,{t:'ZoSS red zone (Zona Selamat Sekolah)',d:'Red road surface marking the school safety zone, as used on Indonesian school roads. The speed limit here is 30 km/h.'});
+const txt=texPlane(12,8,(g,w,h)=>{g.fillStyle='rgba(0,0,0,0)';g.clearRect(0,0,w,h);g.fillStyle='#f4f1e8';g.font='bold 74px Archivo, sans-serif';g.textAlign='center';g.fillText('ZONA SELAMAT',w/2,100);g.fillText('SEKOLAH',w/2,200);});
+txt.material.transparent=true;txt.rotation.set(-Math.PI/2,0,-Math.PI/2);txt.position.set(12,6.08,0);real.add(txt);
+for(let z=-19.5;z<=5.5;z+=2.6)rbox(8,0.065,1.4,0xf6f4ee,108,6.07,z);
+rbox(320,0.7,6,0xb9b4aa,55,6.35,10,{t:'Sidewalk',d:'About 1.4 m wide at full scale, with a raised curb.'});
+rbox(320,0.7,6,0xb9b4aa,55,6.35,-24,null);
+/* hatch frame */
+[[BUMP_X0-0.3,0,0.3,13.4],[BUMP_X0+BUMP_LEN+0.3,0,0.3,13.4]].forEach(p=>rbox(p[2],0.08,p[3],0x222222,p[0],6.05,p[1]));
+[-6.6,6.6].forEach(z=>rbox(BUMP_LEN+0.6,0.08,0.3,0x222222,BUMP_X0+BUMP_LEN/2,6.05,z));
+/* school, fence, trees */
+rbox(80,0.3,0.3,0x666666,150,9.5,14,null);for(let x=110;x<=190;x+=4)rbox(0.25,3.6,0.25,0x666666,x,8,14);
+rbox(60,14,22,0xefe6d2,155,13,34,{t:'School building',d:'Illustrative school next to the crossing.'});
+rbox(62,1.2,24,0xb5532f,155,20.6,34,null);
+const sb=texPlane(16,3.5,(g,w,h)=>{g.fillStyle='#1f4f8a';g.fillRect(0,0,w,h);g.fillStyle='#fff';g.font='bold 120px Archivo, sans-serif';g.textAlign='center';g.fillText('SEKOLAH',w/2,175);});
+sb.position.set(155,17,22.9);sb.rotation.y=Math.PI;real.add(sb);
+[[-40,22],[20,24],[95,26],[-70,-36],[30,-38],[120,-36]].forEach(([x,z])=>{rbox(0.8,5,0.8,0x6b4a2b,x,8.5,z);const t=new THREE.Mesh(new THREE.SphereGeometry(4.2,14,10),M(0x4f8a3c));t.position.set(x,14,z);t.castShadow=true;real.add(t);});
+/* road signs before the zone */
+function pole(x,z,h,info){return rbox(0.4,h,0.4,0x8a8f96,x,6+h/2,z,info);}
+pole(-22,10.5,9,{t:'Speed limit 30 sign',d:'Standard round sign at the start of the zone.'});
+const s30=texPlane(3.4,3.4,(g,w,h)=>{g.fillStyle='#fff';g.beginPath();g.arc(w/2,h/2,w/2-4,0,7);g.fill();g.lineWidth=40;g.strokeStyle='#d8321f';g.beginPath();g.arc(w/2,h/2,w/2-24,0,7);g.stroke();g.fillStyle='#111';g.font='bold 150px Archivo, sans-serif';g.textAlign='center';g.fillText('30',w/2,h/2+52);},256,256);
+s30.material.transparent=true;s30.rotation.y=-Math.PI/2;s30.position.set(-22.25,14.5,10.5);real.add(s30);
+/* sensor bollards (beams A and B) */
+[['A',A_X],['B',B_X]].forEach(([n,x])=>{
+ const g=new THREE.Group();g.position.set(x,6.7,8.2);real.add(g);
+ cyl(0.55,3.2,0x2c2f33,0,1.6,0,null,g);cyl(0.57,0.5,0xf2c318,0,2.6,0,null,g);
+ const win=box(0.6,0.7,0.12,0x111111,0,1.1,-0.55,null,g);
+ tagAll(g,{t:`Speed sensor bollard ${n}`,d:`Replaces E18 sensor ${n}. A sealed bollard at the curb with an infrared/laser sensor behind a protective window, aimed across the lane. A and B sit 4.8 m apart (20 cm in the model). Cables run to the cabinet through an underground conduit. An alternative is inductive loops cut into the asphalt.`});
+ rlabel(`Sensor bollard ${n}`,x,12,8.2);});
+/* emergency reader */
+pole(RFID_X,10.5,8,null);
+const rdr=rbox(1.6,1.2,0.6,0xdedede,RFID_X,13,9.9,{t:'Emergency tag reader',d:'Replaces the RC522 under the cardboard. A pole-mounted RFID reader reads a tag on the ambulance windscreen before beam A, so the hatch stays flat.'});
+rlabel('Emergency tag reader',RFID_X,16.5,10.5);
+/* radar speed sign */
+const rs=new THREE.Group();rs.position.set(SIGN_X,6,11);rs.rotation.y=-Math.PI/6;real.add(rs);
+box(0.45,10,0.45,0x8a8f96,0.4,5,0,null,rs);
+box(0.4,4.2,7.4,0x1b1b1b,0,11.6,0,null,rs);
+const rc=document.createElement('canvas');rc.width=512;rc.height=256;const rx=rc.getContext('2d');const rTex=new THREE.CanvasTexture(rc);
+const rface=new THREE.Mesh(new THREE.PlaneGeometry(6.8,3.6),new THREE.MeshBasicMaterial({map:rTex}));rface.rotation.y=-Math.PI/2;rface.position.set(-0.21,11.6,0);rs.add(rface);
+window.__realDraw=(l1,l2)=>{rx.fillStyle='#0b0b0b';rx.fillRect(0,0,512,256);rx.fillStyle=/SLOW|FAULT/.test(l1)?'#ff3b22':'#ffb000';rx.font='bold 54px monospace';rx.textAlign='center';rx.fillText(l1.trim(),256,100);rx.font='bold 50px monospace';rx.fillText(l2.trim(),256,195);rTex.needsUpdate=true;};
+window.__realDraw('FairBump  ready','Limit 30 km/h');
+tagAll(rs,{t:'Radar speed sign',d:'Replaces the 16×2 LCD. A bright LED panel on a pole about 2.5 m high, angled toward drivers, showing their speed and SLOW DOWN.'});
+rlabel('Radar speed sign',SIGN_X,21,11);
+/* overhead presence radar */
+pole(BUMP_X0+5,11,13,null);rbox(0.35,0.35,11.5,0x8a8f96,BUMP_X0+5,18.8,5.4,null);
+rbox(1.4,0.8,1.4,0xf4f4f4,BUMP_X0+5,18.2,0,{t:'Presence radar (above the hatch)',d:'Replaces the HC-SR04. A small radar or microwave detector looking down at the hatch: the hatch must not rise if anything is on it, and it lowers once the car has left.'});
+rlabel('Presence radar',BUMP_X0+5,22,0);
+/* crossing: beacon + speaker */
+pole(104,10.5,11,null);
+const beaconMat=M(0x6b4a00,{emissive:0x000000});
+const bc=cyl(0.8,1.2,beaconMat,104,17.6,10.5,{t:'Amber flashing beacon',d:'Replaces the red LED. Flashes for a speeder and blinks steadily on a fault, like school-zone beacons.'});
+real.add(bc);
+rbox(1.2,1.2,1.2,0x2a2a2a,104,14.5,9.9,{t:'Pedestrian warning speaker',d:'Replaces the buzzer. Warns people at the crossing that a speeding car is coming; drivers in closed cars would not hear it.'});
+rlabel('Beacon + crossing speaker',104,21,10.5);
+/* controller cabinet */
+const cab=new THREE.Group();cab.position.set(78,6.7,16.5);real.add(cab);
+box(5,7.5,2.6,0x9aa3a8,0,3.75,0,null,cab);box(5.4,0.4,3,0x7e868b,0,7.7,0,null,cab);
+box(4.4,0.15,3.2,0x1f3550,0,8.6,0.2,null,cab).rotation.x=-0.35;
+tagAll(cab,{t:'Controller cabinet',d:'Replaces the Uno and breadboard. A locked roadside cabinet with the controller, clock, battery backup and a 4G modem that sends each event to the Dishub/school dashboard (replaces the USB cable and laptop). The solar panel is optional. All cables run in underground conduit.'});
+rlabel('Controller cabinet',78,19,16.5);
+rlabel('Hatch bump (flush when lowered)',BUMP_X0+5,9,-10);
+rlabel('ZoSS red zone',20,9,-16);
+real.traverse(o=>{if(o.isMesh)o.receiveShadow=true;});
+
+function setView(isReal){realMode=isReal;
+ if(isReal){protoObjs.forEach(o=>{o.userData.prevVis=o.visible;o.visible=false;});}
+ else protoObjs.forEach(o=>{o.visible=o.userData.prevVis??true;});
+ real.visible=isReal;scene.background.set(isReal?0xa9cfe6:0x2f5d4a);
+ const on=$('tLabels').checked;labels.forEach(l=>l.visible=on&&(!!l.userData.real===isReal));
+ ['mLaser','mE18','tXray'].forEach(id=>$(id).disabled=isReal);
+ $('vProto').classList.toggle('on',!isReal);$('vReal').classList.toggle('on',isReal);
+ $('realNote').hidden=!isReal;
+ if(run&&!run.done)run.done=true;flapA=flapTarget=0;idleCar();}
+$('vProto').onclick=()=>setView(false);$('vReal').onclick=()=>setView(true);
+const UP=()=>realMode?4*Math.PI/180:BUMP_UP;
+
+/* ---------- toggles ---------- */
+let mode='laser',xray=false;
+function setMode(m){mode=m;beamSets.laser.visible=m==='laser';beamSets.e18.visible=m==='e18';
+ beamWires.laser.forEach(w=>w.visible=m==='laser');beamWires.e18.forEach(w=>w.visible=m==='e18');
+ $('mLaser').classList.toggle('on',m==='laser');$('mE18').classList.toggle('on',m==='e18');renderWireTable();}
+function renderWireTable(){const hide=new Set((mode==='laser'?beamWires.e18:beamWires.laser));
+ $('wires').innerHTML=wireDefs.filter(w=>!hide.has(w.mesh)).map(w=>`<tr><td>${esc(w.part)}</td><td>${esc(w.partPin)}</td><td>${esc(w.to)}</td><td><span class="sw" style="background:#${w.color.toString(16).padStart(6,'0')}"></span></td></tr>`).join('');}
+$('mLaser').onclick=()=>setMode('laser');$('mE18').onclick=()=>setMode('e18');
+$('tXray').onchange=e=>{xray=e.target.checked;[boardMat,laneMat].forEach(m=>{m.opacity=xray?.25:1;m.depthWrite=!xray;});};
+$('tLabels').onchange=e=>labels.forEach(l=>l.visible=e.target.checked&&(!!l.userData.real===realMode));
+$('tBlock').onchange=e=>{block.visible=e.target.checked;};
+setMode('laser');
+
+/* ---------- camera presets ---------- */
+const cams={all:[[30,95,150],[55,4,12]],beam:[[20,22,48],[40,7,0]],bump:[[112,26,36],[88,7,0]],under:[[118,4,34],[90,3,2]],elec:[[46,22,66],[50,1,38]]};
+function cam(k){const[p,t]=cams[k];camera.position.set(...p);controls.target.set(...t);if(k==='under'&&!xray){$('tXray').checked=true;$('tXray').onchange({target:$('tXray')});}}
+document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>cam(b.dataset.cam));
+cam('all');
+
+/* ---------- picking ---------- */
+const ray=new THREE.Raycaster(),mv=new THREE.Vector2();let downAt=null;
+cv.addEventListener('pointerdown',e=>downAt=[e.clientX,e.clientY]);
+cv.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>5)return;
+ const r=cv.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mv,camera);
+ const hit=ray.intersectObjects(pickables.filter(o=>{let p=o;while(p){if(!p.visible)return false;p=p.parent;}return true;}),false)[0];
+ const i=hit?hit.object.userData.info:null;$('info').innerHTML=i?`<b>${esc(i.t)}</b>${esc(i.d)}`:'<b>Click a part</b>Every sensor, the Uno and every wire can be clicked.';});
+
+/* ---------- simulation ---------- */
+const logEl=$('log');let simT=0;
+function log(s){logEl.textContent+=s+'\n';logEl.scrollTop=1e6;}
+function ev(action,v,resp){log(`{"zone_id":"ZONE-01","uptime_ms":${Math.round(simT*1000)},"speed_mps":${v==null?'null':v.toFixed(3)},"limit_mps":0.350,"action":"${action}","response_ms":${resp==null?'null':resp}}`);}
+log('# FairBump ready');
+let run=null,flapA=0,flapTarget=0,flapFrom=0,flapT0=0,ledOn=false,fault=false;
+const RAISE_S=0.283;
+function moveFlap(to){flapFrom=flapA;flapTarget=to;flapT0=simT;}
+function start(v,amb){if(run&&!run.done)return;
+ stripe.visible=amb;carBody.material.color.set(amb?0xf4f4f4:0xd8321f);carTop.material.color.set(amb?0xf4f4f4:0xd8321f);
+ const d=30;run={v,amb,d,a:v*v/(2*d/100),t0:simT,phase:'ramp',tA:null,tB:null,tag:false,raised:false,raiseAt:null,decided:false,done:false,clearSince:null};
+ fault=false;lcd('FairBump  ready','Limit 30 km/h');}
+$('bFast').onclick=()=>start(0.60,false);$('bSlow').onclick=()=>start(0.30,false);$('bAmb').onclick=()=>start(0.60,true);
+function surfaceY(x){if(x>=BUMP_X0&&x<=BUMP_X0+BUMP_LEN)return(x-BUMP_X0)*Math.tan(flapA)+0.1;return 0;}
+function placeCar(){if(!run)return;const r=run,t=simT-r.t0;
+ const vcm=r.v*100,acm=r.a*100;const tr=Math.sqrt(2*r.d/acm);
+ let front;
+ const END=realMode?200:STOP_X-3;
+ if(t<tr&&realMode){const s=r.d-0.5*acm*t*t;front=-s;car.position.set(front-CAR_L/2,ROAD_Y,0);car.rotation.z=0;}
+ else if(t<tr){const s=r.d-0.5*acm*t*t;const ang=rampAng;const cx=-(s)*Math.cos(ang)-CAR_L/2*Math.cos(ang);
+  car.position.set(cx,ROAD_Y+(s+CAR_L/2)*Math.sin(ang),0);car.rotation.z=-ang;front=-s*Math.cos(ang);}
+ else{front=Math.min((t-tr)*vcm,END);const cx=front-CAR_L/2;const y=Math.max(surfaceY(front-1.5),surfaceY(cx));
+  car.position.set(cx,ROAD_Y+y,0);car.rotation.z=front>BUMP_X0&&front<BUMP_X0+BUMP_LEN+4?flapA*0.6:0;}
+ return front;}
+function stamp(){return (simT).toFixed(2);}
+function step(dt){simT+=dt;
+ if(flapTarget!==flapA){const k=Math.min(1,(simT-flapT0)/RAISE_S);flapA=flapFrom+(flapTarget-flapFrom)*k;if(k>=1)flapA=flapTarget;}
+ flapPivot.rotation.z=flapA;horn.rotation.z=-flapA*2.2;lever.position.y=ROAD_Y-0.55-(flapA>=UP()-0.001?0.12:0);
+ ledMat.emissive.set(fault?(Math.floor(simT*4)%2?0xff2a1a:0x000000):(ledOn?0xff2a1a:0x000000));
+ beaconMat.emissive.set(fault?(Math.floor(simT*2)%2?0xffa200:0):(ledOn?(Math.floor(simT*6)%2?0xffa200:0x553300):0));
+ const r=run;let front=null;if(r&&!r.done)front=placeCar();
+ const rear=front!=null?front-CAR_L:null;
+ beams.forEach(b=>{const blocked=front!=null&&front>=b.x&&rear<=b.x;b.laser.material.opacity=blocked?.12:.95;b.cone.material.opacity=blocked?.45:.16;});
+ if(!r||r.done)return;
+ if(r.amb&&!r.tag&&front>=RFID_X){r.tag=true;log(`# RFID tag 04:A3:1F:7B → emergency vehicle`);}
+ if(r.tA==null&&front>=A_X){r.tA=simT;log(`# beam A`);}
+ if(r.tB==null&&front>=B_X){r.tB=simT;const v=0.20/(r.tB-r.tA);r.speed=v;log(`# beam B  dt=${((r.tB-r.tA)*1000).toFixed(0)} ms  v=${v.toFixed(2)} m/s`);decide(r);}
+ if(r.raiseAt!=null&&!r.confirmed&&simT-r.raiseAt>=0.5&&$('tStuck').checked){r.confirmed=true;fault=true;r.raised=false;ledOn=false;moveFlap(0);lcd('FAULT: bump down','Maintenance req.');
+   log(`# no limit switch within 500 ms → LOWER, LED flashing`);
+   ev('fault_no_confirm',r.speed,null);}
+ if(r.raiseAt!=null&&!r.confirmed&&!$('tStuck').checked&&flapA>=UP()-0.001){r.confirmed=true;r.ms=Math.round((simT-r.raiseAt)*1000);log(`# limit switch pressed: RAISED in ${r.ms} ms`);}
+ if(r.raised&&r.confirmed&&!fault&&rear>BUMP_X0+BUMP_LEN+1){r.raised=false;moveFlap(0);ledOn=false;log(`# ultrasonic: bump area clear → LOWER`);
+   ev('raised',r.speed,r.ms);}
+ if(r.raised&&simT-r.raiseAt>3.2&&!fault){r.raised=false;moveFlap(0);ledOn=false;log(`# 3 s hold expired → LOWER`);}
+ if(front>=(realMode?200:STOP_X-3)&&!r.raised){r.done=true;setTimeout(()=>{if(run===r){idleCar();}},900);}
+}
+function decide(r){const v=r.speed;
+ if(r.amb){lcd('EMERGENCY','Bump stays down');ev('exempt_emergency',v,null);return;}
+ if(!$('tHours').checked){lcd('Speed '+Math.round(v*3.6*24)+' km/h','Outside hours');ev(v>0.35?'outside_hours_speeding':'outside_hours',v,null);return;}
+ if(v<=0.35){lcd('Speed '+Math.round(v*3.6*24)+' km/h','OK - thank you');ev('not_speeding',v,null);return;}
+ if($('tBlock').checked){lcd('  SLOW DOWN!','Speed '+Math.round(v*3.6*24)+' km/h');log(`# ultrasonic reads 12 cm (empty road ≈16) → area occupied, do not raise`);
+   ev('unsafe_to_raise',v,null);return;}
+ lcd('  SLOW DOWN!','Speed '+Math.round(v*3.6*24)+' km/h');ledOn=true;r.raised=true;r.raiseAt=simT+0.004;log(`# SPEEDING → RAISE, buzzer on`);
+ if($('tStuck').checked){/* servo tries but can't */flapFrom=flapA;flapTarget=UP()*0.15;flapT0=simT;}else moveFlap(UP());}
+
+function idleCar(){if(realMode){car.position.set(-40,ROAD_Y,0);car.rotation.z=0;return;}const c=Math.cos(rampAng),sn=Math.sin(rampAng);car.position.set(-35*c,ROAD_Y+35*sn,0);car.rotation.z=-rampAng;}
+idleCar();
+
+/* ---------- loop ---------- */
+function resize(){const w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==Math.floor(w*renderer.getPixelRatio())||cv.height!==Math.floor(h*renderer.getPixelRatio())){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}}
+let last=performance.now();
+function frame(now){const dt=Math.min(0.05,(now-last)/1000)*($('tSlow').checked?0.25:1);last=now;
+ resize();step(dt);controls.update();renderer.render(scene,camera);requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+}
+}
+</script>
+</body>
+</html>
